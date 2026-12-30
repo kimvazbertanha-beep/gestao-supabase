@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RDS & ENDY — Gestão de Compras e Notas Fiscais</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --primary: #F28C28;
+      --primary-hover: #E67E22;
+      --primary-soft: #FEF3E6;
+      --dark: #1A1A1A;
+      --dark-secondary: #2D2D2D;
+      --text-main: #22262A;
+      --text-muted: #64748B;
+      --bg-page: #F4F6F9;
+      --bg-card: #FFFFFF;
+      --border: #E2E8F0;
+      --border-strong: #CBD5E1;
+      --success: #16A34A;
+      --success-bg: #DCFCE7;
+      --warning: #D97706;
+      --warning-bg: #FEF3C7;
+      --danger: #DC2626;
+      --danger-bg: #FEE2E2;
+      --info: #2563EB;
+      --info-bg: #DBEAFE;
+      --radius: 10px;
+      --radius-sm: 6px;
+      --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+      --shadow-md: 0 10px 25px -5px rgba(0, 0, 0, 0.08), 0 4px 10px -2px rgba(0, 0, 0, 0.04);
+      --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: var(--font); background-color: var(--bg-page); color: var(--text-main); line-height: 1.5; min-height: 100vh; display: flex; flex-direction: column; }
+    .topbar { background-color: var(--bg-card); border-bottom: 3px solid var(--primary); box-shadow: var(--shadow-sm); position: sticky; top: 0; z-index: 40; }
+    .topbar-inner { max-width: 1400px; margin: 0 auto; padding: 12px 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+    .brands-wrapper { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+    .brand-divider { width: 1px; height: 36px; background-color: var(--border-strong); }
+    .logo-svg-wrap { display: flex; align-items: center; user-select: none; }
+    .system-title { font-size: 0.85rem; color: var(--text-muted); font-weight: 500; margin-left: 4px; border-left: 2px solid var(--border); padding-left: 12px; display: none; }
+    @media (min-width: 1024px) { .system-title { display: block; } }
+    .header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 14px; font-size: 0.85rem; font-weight: 600; border-radius: var(--radius-sm); border: 1px solid transparent; cursor: pointer; transition: all 0.15s ease; font-family: inherit; white-space: nowrap; }
+    .btn-primary { background-color: var(--primary); color: #FFFFFF; }
+    .btn-primary:hover { background-color: var(--primary-hover); }
+    .btn-dark { background-color: var(--dark); color: #FFFFFF; }
+    .btn-outline { background-color: #FFFFFF; border-color: var(--border-strong); color: var(--text-main); }
+    .btn-danger-outline { background-color: #FFFFFF; border-color: #FECACA; color: var(--danger); }
+    .btn-sm { padding: 5px 10px; font-size: 0.78rem; }
+    .btn-icon { padding: 6px; border-radius: var(--radius-sm); background: transparent; border: 1px solid transparent; color: var(--text-muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+    .btn-icon.view:hover { color: var(--info); background-color: var(--info-bg); }
+    .btn-icon.delete:hover { color: var(--danger); background-color: var(--danger-bg); }
+    .nav-bar { background-color: var(--dark); color: #FFFFFF; }
+    .nav-inner { max-width: 1400px; margin: 0 auto; padding: 0 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    .nav-tabs { display: flex; gap: 4px; }
+    .nav-tab { background: transparent; border: none; color: #CBD5E1; padding: 13px 18px; font-size: 0.86rem; font-weight: 600; font-family: inherit; cursor: pointer; border-bottom: 3px solid transparent; }
+    .nav-tab.active { color: #FFFFFF; border-bottom-color: var(--primary); background-color: rgba(242, 140, 40, 0.12); }
+    .storage-indicator { display: inline-flex; align-items: center; gap: 8px; font-size: 0.78rem; color: #CBD5E1; padding: 8px 0; }
+    .storage-dot { width: 8px; height: 8px; border-radius: 50%; background-color: #22C55E; display: inline-block; }
+    .container { max-width: 1400px; width: 100%; margin: 0 auto; padding: 20px; flex: 1; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 14px; margin-bottom: 20px; }
+    .kpi-card { background-color: var(--bg-card); border: 1px solid var(--border); border-left: 4px solid var(--dark); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow-sm); }
+    .kpi-card.orange { border-left-color: var(--primary); }
+    .kpi-card.green { border-left-color: var(--success); }
+    .kpi-card.red { border-left-color: var(--danger); }
+    .kpi-card.blue { border-left-color: var(--info); }
+    .kpi-filter-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; background-color: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; margin-bottom: 12px; }
+    .kpi-filter-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .kpi-filter-label { font-size: 0.78rem; font-weight: 700; color: #475569; text-transform: uppercase; }
+    .kpi-date-input { width: auto; min-width: 145px; padding: 5px 9px; font-size: 0.82rem; }
+    .kpi-label { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; color: var(--text-muted); }
+    .kpi-value { font-size: 1.6rem; font-weight: 800; color: var(--dark); margin: 4px 0 2px; }
+    .kpi-sub { font-size: 0.76rem; color: var(--text-muted); }
+    .subtabs-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+    .subtabs { display: inline-flex; background-color: #E2E8F0; padding: 4px; border-radius: var(--radius-sm); gap: 4px; }
+    .subtab { background: transparent; border: none; padding: 8px 16px; font-size: 0.84rem; font-weight: 600; color: var(--text-muted); border-radius: 4px; cursor: pointer; }
+    .subtab.active { background-color: #FFFFFF; color: var(--dark); }
+    .card-panel { background-color: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-sm); overflow: hidden; }
+    .toolbar { padding: 14px 16px; border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; background-color: #FAFBFC; }
+    .filters-group { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; flex: 1; }
+    .search-box { position: relative; flex: 1; min-width: 220px; max-width: 380px; }
+    .search-box svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: var(--text-muted); pointer-events: none; }
+    .search-box .form-control { padding-left: 34px; }
+    .filter-select { width: auto; min-width: 170px; }
+    .form-control { width: 100%; padding: 8px 11px; font-size: 0.86rem; font-family: inherit; color: var(--text-main); background-color: #FFFFFF; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); }
+    .form-control:disabled, .form-control[readonly] { background-color: #F8FAFC; color: #334155; border-color: var(--border); }
+    .table-responsive { width: 100%; overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 780px; }
+    thead { background-color: #F1F5F9; }
+    th { text-align: left; padding: 11px 14px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; color: #475569; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    td { padding: 11px 14px; font-size: 0.85rem; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    .cell-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.82rem; }
+    .cell-money { font-weight: 700; color: var(--dark); white-space: nowrap; }
+    .empty-state { text-align: center; padding: 38px 16px; color: var(--text-muted); font-size: 0.9rem; }
+    .badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; white-space: nowrap; }
+    .badge-rds { background-color: var(--primary-soft); color: #B45309; border: 1px solid #FDBA74; }
+    .badge-endy { background-color: #F1F5F9; color: #0F172A; border: 1px solid #CBD5E1; }
+    .badge-recebido { background-color: var(--success-bg); color: var(--success); }
+    .badge-cancelado { background-color: var(--danger-bg); color: var(--danger); }
+    .badge-aguardando { background-color: var(--warning-bg); color: var(--warning); }
+    .badge-atrasado { background-color: #FEE2E2; color: #991B1B; border: 1px solid #FCA5A5; font-weight: 800; }
+    .status-stack { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .attach-btn { display: inline-flex; align-items: center; gap: 5px; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 9px; font-size: 0.76rem; font-weight: 600; color: var(--info); background-color: var(--info-bg); border: 1px solid #BFDBFE; border-radius: var(--radius-sm); text-decoration: none; cursor: pointer; }
+    .no-attach { font-size: 0.78rem; color: #94A3B8; }
+    .notice-bar { margin-top: 16px; padding: 12px 16px; background-color: #FFFBEB; border: 1px solid #FDE68A; border-radius: var(--radius); color: #92400E; font-size: 0.8rem; display: flex; gap: 10px; }
+    .modal-backdrop { position: fixed; inset: 0; background-color: rgba(15, 23, 42, 0.55); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 100; }
+    .modal-backdrop.open { display: flex; }
+    .modal-dialog { background-color: #FFFFFF; border-radius: var(--radius); width: 100%; max-width: 640px; max-height: 92vh; display: flex; flex-direction: column; overflow: hidden; }
+    .modal-header { padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; background-color: #FAFBFC; }
+    .modal-title { font-size: 1.05rem; font-weight: 700; color: var(--dark); }
+    .modal-body { padding: 18px; overflow-y: auto; }
+    .modal-footer { padding: 12px 18px; border-top: 1px solid var(--border); background-color: #FAFBFC; display: flex; justify-content: flex-end; gap: 8px; }
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    @media (max-width: 560px) { .form-grid { grid-template-columns: 1fr; } }
+    .form-group { display: flex; flex-direction: column; gap: 5px; }
+    .form-group.full { grid-column: 1 / -1; }
+    .form-label { font-size: 0.78rem; font-weight: 700; color: #334155; }
+    .form-hint { font-size: 0.74rem; color: var(--text-muted); }
+    .file-preview-box { margin-top: 6px; padding: 8px 10px; background-color: #F8FAFC; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 0.8rem; }
+    .alerta-atraso-card { margin-bottom: 14px; padding: 10px 12px; border-radius: var(--radius-sm); background-color: #FEF2F2; border: 1px solid #FCA5A5; color: #991B1B; font-size: 0.82rem; font-weight: 700; }
+    .footer { background-color: var(--bg-card); border-top: 1px solid var(--border); padding: 14px 20px; margin-top: 30px; font-size: 0.78rem; color: var(--text-muted); }
+    .footer-inner { max-width: 1400px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .toast-container { position: fixed; bottom: 20px; right: 20px; z-index: 200; display: flex; flex-direction: column; gap: 8px; }
+    .toast { background-color: var(--dark); color: #FFFFFF; padding: 12px 16px; border-radius: var(--radius-sm); font-size: 0.84rem; border-left: 4px solid var(--primary); }
+    .toast.success { border-left-color: var(--success); }
+    .toast.error { border-left-color: var(--danger); }
+    .hidden { display: none !important; }
+    .text-right { text-align: right; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brands-wrapper">
+        <div class="logo-svg-wrap" title="RDS SmartFlow">
+          <svg width="155" height="44" viewBox="0 0 210 58" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <polygon points="8,24 30,4 30,38 8,38" fill="#F28C28"/>
+            <polygon points="34,20 56,20 56,36 34,55" fill="#1A1A1A"/>
+            <text x="130" y="23" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-weight="800" font-size="20" fill="#1A1A1A" letter-spacing="1">RDS</text>
+            <text x="130" y="45" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-weight="700" font-size="14" fill="#F28C28" letter-spacing="3.5">SMARTFLOW</text>
+          </svg>
+        </div>
+        <div class="brand-divider"></div>
+        <div class="logo-svg-wrap" title="Endy">
+          <svg width="128" height="44" viewBox="0 0 175 58" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <text x="8" y="36" font-family="Inter, Arial, sans-serif" font-weight="900" font-style="italic" font-size="36" fill="#1A1A1A" letter-spacing="-1">Endy</text>
+            <path d="M6 39 L106 37 L116 14 L126 37 L166 37 L134 45 L146 55 L118 47 L92 43 Z" fill="#F28C28"/>
+          </svg>
+        </div>
+        <div class="system-title">Gestão Interna<br><strong style="color: var(--dark);">Compras &amp; Notas Fiscais</strong></div>
+      </div>
+      <div class="header-actions">
+        <button class="btn btn-outline" onclick="exportarCSV()">Exportar CSV/Excel</button>
+        <button class="btn btn-outline" onclick="exportarJSON()">Exportar Backup (JSON)</button>
+        <button class="btn btn-dark" onclick="document.getElementById('inputImportJSON').click()">Importar Backup (JSON)</button>
+        <input type="file" id="inputImportJSON" accept=".json,application/json" class="hidden" onchange="importarJSON(event)" />
+      </div>
+    </div>
+  </header>
+
+  <nav class="nav-bar">
+    <div class="nav-inner">
+      <div class="nav-tabs">
+        <button class="nav-tab active" data-section="compras" onclick="trocarSecao('compras')">COMPRAS — Follow-up</button>
+        <button class="nav-tab" data-section="notas" onclick="trocarSecao('notas')">NOTAS FISCAIS</button>
+      </div>
+      <div class="storage-indicator">
+        <span class="storage-dot" id="supabaseDot"></span>
+        <span id="syncModeLabel">Modo local</span> (<span id="lastSavedLabel">agora</span>)
+      </div>
+    </div>
+  </nav>
+
+  <main class="container">
+    <div class="kpi-filter-bar">
+      <div class="kpi-filter-label">Período dos Indicadores:</div>
+      <div class="kpi-filter-controls">
+        <label class="form-hint" for="kpiDataInicio" style="font-weight:700;">DE</label>
+        <input type="date" id="kpiDataInicio" class="form-control kpi-date-input" onchange="atualizarKPIs()" />
+        <label class="form-hint" for="kpiDataFim" style="font-weight:700;">ATÉ</label>
+        <input type="date" id="kpiDataFim" class="form-control kpi-date-input" onchange="atualizarKPIs()" />
+        <button type="button" class="btn btn-sm btn-outline" onclick="limparPeriodoKPI()">Limpar Período</button>
+      </div>
+    </div>
+
+    <section class="kpi-grid">
+      <div class="kpi-card"><div class="kpi-label">Pedidos em Acompanhamento</div><div class="kpi-value" id="kpiTotalPedidos">0</div><div class="kpi-sub">RDS &amp; ENDY combinados</div></div>
+      <div class="kpi-card orange"><div class="kpi-label">Aguardando Entrega</div><div class="kpi-value" id="kpiAguardando">0</div><div class="kpi-sub" id="kpiAtrasadosSub">Ordens em aberto</div></div>
+      <div class="kpi-card green"><div class="kpi-label">Recebidos</div><div class="kpi-value" id="kpiRecebidos">0</div><div class="kpi-sub">Concluídos</div></div>
+      <div class="kpi-card red"><div class="kpi-label">Cancelados</div><div class="kpi-value" id="kpiCancelados">0</div><div class="kpi-sub">Sem faturamento</div></div>
+      <div class="kpi-card orange"><div class="kpi-label">Valor Total Comprado</div><div class="kpi-value" id="kpiValorTotal" style="font-size:1.35rem;">R$ 0,00</div><div class="kpi-sub">Exceto cancelados</div></div>
+      <div class="kpi-card green"><div class="kpi-label">Valor Faturado</div><div class="kpi-value" id="kpiValorFaturado" style="font-size:1.35rem;">R$ 0,00</div><div class="kpi-sub">Venda + M.O. (Indust.)</div></div>
+      <div class="kpi-card blue"><div class="kpi-label">Notas (Entrada / Saída)</div><div class="kpi-value" id="kpiNotas">0 / 0</div><div class="kpi-sub">Entradas / Saídas registradas</div></div>
+    </section>
+
+    <section id="section-compras">
+      <div class="card-panel">
+        <div class="toolbar">
+          <div class="filters-group">
+            <div class="search-box">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input type="text" id="searchCompras" class="form-control" placeholder="Buscar fornecedor, Nº OC ou data da OC..." oninput="renderizarCompras()" />
+            </div>
+            <select id="filterEmpresaCompras" class="form-control filter-select" onchange="renderizarCompras()">
+              <option value="TODAS">Empresa: Todas</option>
+              <option value="RDS">RDS SmartFlow</option>
+              <option value="ENDY">ENDY</option>
+            </select>
+            <select id="filterStatusCompras" class="form-control filter-select" onchange="renderizarCompras()">
+              <option value="TODOS">Status: Todos</option>
+              <option value="AGUARDANDO ENTREGA">Aguardando Entrega</option>
+              <option value="RECEBIDO">Recebido</option>
+              <option value="CANCELADO">Cancelado</option>
+            </select>
+          </div>
+          <button class="btn btn-primary" onclick="abrirModalCompra()">+ Nova Ordem de Compra</button>
+        </div>
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr><th>Empresa</th><th>Fornecedor</th><th>Nº Ordem de Compra</th><th>Data da OC</th><th class="text-right">Valor Total (R$)</th><th>Prazo Recebimento</th><th>Status</th><th>Anexo (OC do ERP)</th><th class="text-right">Ações</th></tr>
+            </thead>
+            <tbody id="tbodyCompras"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="section-notas" class="hidden">
+      <div class="subtabs-bar">
+        <div class="subtabs">
+          <button class="subtab active" data-subtab="entrada" onclick="trocarSubtabNotas('entrada')">Notas de ENTRADA</button>
+          <button class="subtab" data-subtab="saida" onclick="trocarSubtabNotas('saida')">Notas de SAÍDA</button>
+        </div>
+        <button class="btn btn-primary" id="btnNovaNota" onclick="abrirModalNotaAtiva()">+ Nova Nota de Entrada</button>
+      </div>
+      <div class="card-panel">
+        <div class="toolbar">
+          <div class="filters-group">
+            <div class="search-box">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input type="text" id="searchNotas" class="form-control" placeholder="Buscar terceiro, Nº NF, entrada, operação ou pedido..." oninput="renderizarNotas()" />
+            </div>
+            <select id="filterEmpresaNotas" class="form-control filter-select" onchange="renderizarNotas()">
+              <option value="TODAS">Empresa: Todas</option>
+              <option value="RDS">RDS SmartFlow</option>
+              <option value="ENDY">ENDY</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-responsive" id="wrapTableEntrada">
+          <table>
+            <thead><tr><th>Empresa</th><th>Nº da Entrada</th><th>Nº da NF</th><th>Terceiro</th><th>Data de Entrada</th><th>Anexo</th><th class="text-right">Ações</th></tr></thead>
+            <tbody id="tbodyEntradas"></tbody>
+          </table>
+        </div>
+        <div class="table-responsive hidden" id="wrapTableSaida">
+          <table>
+            <thead><tr><th>Empresa</th><th>Nº da NF</th><th>Emissão</th><th>Terceiro</th><th>Operação</th><th>Nº do Pedido</th><th class="text-right">Valor Total NF</th><th>Anexo</th><th class="text-right">Ações</th></tr></thead>
+            <tbody id="tbodySaidas"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <div class="notice-bar">
+      <div><strong>Supabase + anexos:</strong> Configure <code>SUPABASE_URL</code> no script para persistir na nuvem; sem URL configurada, o sistema mantém o fallback local do navegador.</div>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <div><strong>RDS SmartFlow &amp; Endy</strong> — Gestão de Compras e Notas Fiscais</div>
+      <button class="btn btn-sm btn-danger-outline" onclick="limparTodosOsDados()">Limpar Todos os Dados Locais</button>
+    </div>
+  </footer>
+
+  <!-- Modais -->
+  <div class="modal-backdrop" id="modalCompra">
+    <div class="modal-dialog">
+      <div class="modal-header"><h2 class="modal-title" id="modalCompraTitle">Nova Ordem de Compra</h2><button class="btn-icon" onclick="fecharModal('modalCompra')">✕</button></div>
+      <form id="formCompra" onsubmit="salvarCompra(event)">
+        <div class="modal-body">
+          <input type="hidden" id="compraId" />
+          <div id="compraAlertaAtrasado" class="alerta-atraso-card hidden">⚠ ATRASADO: Prazo vencido.</div>
+          <div class="form-grid">
+            <div class="form-group"><label class="form-label" for="compraEmpresa">Empresa *</label><select id="compraEmpresa" class="form-control" required><option value="RDS">RDS</option><option value="ENDY">ENDY</option></select></div>
+            <div class="form-group"><label class="form-label" for="compraStatus">Status *</label><select id="compraStatus" class="form-control" required><option value="AGUARDANDO ENTREGA">AGUARDANDO ENTREGA</option><option value="RECEBIDO">RECEBIDO</option><option value="CANCELADO">CANCELADO</option></select></div>
+            <div class="form-group full"><label class="form-label" for="compraFornecedor">Fornecedor *</label><input type="text" id="compraFornecedor" class="form-control" required /></div>
+            <div class="form-group"><label class="form-label" for="compraNumeroOC">Número da Ordem de Compra *</label><input type="text" id="compraNumeroOC" class="form-control" required /></div>
+            <div class="form-group"><label class="form-label" for="compraDataOC">Data da OC *</label><input type="date" id="compraDataOC" class="form-control" required /></div>
+            <div class="form-group"><label class="form-label" for="compraValor">Valor Total (R$) *</label><input type="text" id="compraValor" class="form-control" required /></div>
+            <div class="form-group"><label class="form-label" for="compraPrazo">Prazo para Recebimento *</label><input type="date" id="compraPrazo" class="form-control" required /></div>
+            <div class="form-group full"><label class="form-label" for="compraAnexo">Anexo da OC</label><input type="file" id="compraAnexo" class="form-control" accept=".pdf,.jpg,.jpeg,.png" onchange="handleFileSelect(event, 'compra')" /><div id="compraAnexoPreview" class="file-preview-box hidden"></div></div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" onclick="fecharModal('modalCompra')">Fechar</button>
+          <button type="button" class="btn btn-dark hidden" id="btnEditarCompra" onclick="habilitarEdicaoModal('compra')">Editar</button>
+          <button type="submit" class="btn btn-primary" id="btnSalvarCompra">Salvar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="modalEntrada">
+    <div class="modal-dialog">
+      <div class="modal-header"><h2 class="modal-title" id="modalEntradaTitle">Nova Nota de Entrada</h2><button class="btn-icon" onclick="fecharModal('modalEntrada')">✕</button></div>
+      <form id="formEntrada" onsubmit="salvarEntrada(event)">
+        <div class="modal-body">
+          <input type="hidden" id="entradaId" />
+          <div class="form-grid">
+            <div class="form-group"><label class="form-label" for="entradaEmpresa">Empresa *</label><select id="entradaEmpresa" class="form-control" required><option value="RDS">RDS</option><option value="ENDY">ENDY</option></select></div>
+            <div class="form-group"><label class="form-label" for="entradaData">Data de Entrada *</label><input type="date" id="entradaData" class="form-control" required /></div>
+            <div class="form-group"><label class="form-label" for="entradaNumero">Número da Entrada *</label><input type="text" id="entradaNumero" class="form-control" required /></div>
+            <div class="form-group"><label class="form-label" for="entradaNF">Número da NF *</label><input type="text" id="entradaNF" class="form-control" required /></div>
+            <div class="form-group full"><label class="form-label" for="entradaTerceiro">Terceiro *</label><input type="text" id="entradaTerceiro" class="form-control" required /></div>
+            <div class="form-group full"><label class="form-label" for="entradaAnexo">Anexo</label><input type="file" id="entradaAnexo" class="form-control" accept=".pdf,.xml,.jpg,.jpeg,.png" onchange="handleFileSelect(event, 'entrada')" /><div id="entradaAnexoPreview" class="file-preview-box hidden"></div></div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" onclick="fecharModal('modalEntrada')">Fechar</button>
+          <button type="button" class="btn btn-dark hidden" id="btnEditarEntrada" onclick="habilitarEdicaoModal('entrada')">Editar</button>
+          <button type="submit" class="btn btn-primary" id="btnSalvarEntrada">Salvar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="modalSaida">
+    <div class="modal-dialog">
+      <div class="modal-header"><h2 class="modal-title" id="modalSaidaTitle">Nova Nota de Saída</h2><button class="btn-icon" onclick="fecharModal('modalSaida')">✕</button></div>
+      <form id="formSaida" onsubmit="salvarSaida(event)">
+        <div class="modal-body">
+          <input type="hidden" id="saidaId" />
+          <div class="form-grid">
+            <div class="form-group"><label class="form-label" for="saidaEmpresa">Empresa *</label><select id="saidaEmpresa" class="form-control" required><option value="RDS">RDS</option><option value="ENDY">ENDY</option></select></div>
+            <div class="form-group"><label class="form-label" for="saidaEmissao">Emissão *</label><input type="date" id="saidaEmissao" class="form-control" required /></div>
+            <div class="form-group"><label class="form-label" for="saidaNF">Número da NF *</label><input type="text" id="saidaNF" class="form-control" required /></div>
+            <div class="form-group"><label class="form-label" for="saidaOperacao">Operação *</label><select id="saidaOperacao" class="form-control" required onchange="atualizarCampoPedidoSaida()"><option value="">Selecione...</option><option value="VENDA">VENDA</option><option value="INDUSTRIALIZAÇÃO">INDUSTRIALIZAÇÃO</option><option value="REMESSA PARA INDUSTRIALIZAÇÃO">REMESSA PARA INDUSTRIALIZAÇÃO</option><option value="REMESSA SIMPLES">REMESSA SIMPLES</option><option value="RETORNO">RETORNO</option></select></div>
+            <div class="form-group hidden" id="groupSaidaPedido"><label class="form-label" for="saidaNumeroPedido">Número do Pedido *</label><input type="text" id="saidaNumeroPedido" class="form-control" disabled /></div>
+            <div class="form-group"><label class="form-label" for="saidaValorTotal">Valor Total da NF (R$) *</label><input type="text" id="saidaValorTotal" class="form-control" required /></div>
+            <div class="form-group hidden" id="groupSaidaValorMO"><label class="form-label" for="saidaValorMO">Valor M.O. (R$) *</label><input type="text" id="saidaValorMO" class="form-control" disabled /></div>
+            <div class="form-group hidden" id="groupSaidaValorRetorno"><label class="form-label" for="saidaValorRetorno">Valor Retorno (R$) *</label><input type="text" id="saidaValorRetorno" class="form-control" disabled /></div>
+            <div class="form-group full"><label class="form-label" for="saidaTerceiro">Terceiro *</label><input type="text" id="saidaTerceiro" class="form-control" required /></div>
+            <div class="form-group full"><label class="form-label" for="saidaAnexo">Anexo</label><input type="file" id="saidaAnexo" class="form-control" accept=".pdf,.xml,.jpg,.jpeg,.png" onchange="handleFileSelect(event, 'saida')" /><div id="saidaAnexoPreview" class="file-preview-box hidden"></div></div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" onclick="fecharModal('modalSaida')">Fechar</button>
+          <button type="button" class="btn btn-dark hidden" id="btnEditarSaida" onclick="habilitarEdicaoModal('saida')">Editar</button>
+          <button type="submit" class="btn btn-primary" id="btnSalvarSaida">Salvar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script>
+    const SUPABASE_URL = "https://slggjakblfuxhpyqcrad.supabase.co";
+    const SUPABASE_PUBLISHABLE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNsZ2dqYWtibGZ1eGhweXFjcmFkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg2MzIyNTEsImV4cCI6MjExNDIwODI1MX0.IL-zHmb5F5pdgev86MtXRQ-8OM2XNL-yHYFjPwasw8Q";
+    const BUCKET_ANEXOS = "anexos";
+    const STORAGE_KEY = "rds_endy_gestao_v1";
+
+    const supabaseAtivo = SUPABASE_URL.startsWith("https://") && !SUPABASE_URL.includes("SEU-PROJETO");
+    const sb = supabaseAtivo ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY) : null;
+
+    let secaoAtiva = "compras";
+    let subtabNotasAtiva = "entrada";
+    let tempAnexo = { compra: null, entrada: null, saida: null };
+    let modalReadOnly = { compra: false, entrada: false, saida: false };
+    let db = { compras: [], entradas: [], saidas: [] };
+
+    function gerarId(prefixo) { return `${prefixo}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`; }
+    function formatarMoeda(v) { return (Number(v) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }); }
+    function parseMoeda(t) { if (typeof t === "number") return t; const n = parseFloat(String(t).replace(/[^\d,.-]/g, "").replace(/\./g, "").replace(",", ".")); return Number.isNaN(n) ? 0 : n; }
+    function formatarData(iso) { if (!iso) return "—"; const [a, m, d] = iso.split("-"); return a && m && d ? `${d}/${m}/${a}` : iso; }
+    function escaparHTML(s) { return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+    function abrirModal(id) { document.getElementById(id).classList.add("open"); }
+    function fecharModal(id) { document.getElementById(id).classList.remove("open"); }
+
+    function mostrarToast(msg, tipo = "success") {
+      const c = document.getElementById("toastContainer");
+      const el = document.createElement("div");
+      el.className = `toast ${tipo}`;
+      el.textContent = msg;
+      c.appendChild(el);
+      setTimeout(() => el.remove(), 3400);
+    }
+
+    function atualizarIndicadorSync(label) {
+      document.getElementById("syncModeLabel").textContent = supabaseAtivo ? "Supabase ativo" : "Modo local";
+      document.getElementById("lastSavedLabel").textContent = label || new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    }
+
+    function salvarLocalStorage() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+      atualizarIndicadorSync();
+    }
+
+    async function enviarAnexoSupabase(pasta, anexo) {
+      if (!anexo || !anexo.file) return anexo && anexo.url ? { name: anexo.name, url: anexo.url } : null;
+      const caminho = `${pasta}/${Date.now()}_${anexo.name.replace(/\s+/g, "_")}`;
+      const { error } = await sb.storage.from(BUCKET_ANEXOS).upload(caminho, anexo.file);
+      if (error) throw error;
+      const { data } = sb.storage.from(BUCKET_ANEXOS).getPublicUrl(caminho);
+      return { name: anexo.name, url: data.publicUrl };
+    }
+
+    function mapCompraToDB(c) {
+      return {
+        id: c.id, empresa: c.empresa, fornecedor: c.fornecedor, numero_oc: c.numeroOC,
+        data_oc: c.dataOC || null, valor_total: c.valor || 0, prazo_recebimento: c.prazo || null,
+        status: c.status, anexo_url: c.anexo?.url || null, anexo_nome: c.anexo?.name || null
+      };
+    }
+    function mapCompraFromDB(r) {
+      return {
+        id: r.id, empresa: r.empresa, fornecedor: r.fornecedor, numeroOC: r.numero_oc,
+        dataOC: r.data_oc || "", valor: Number(r.valor_total || 0), prazo: r.prazo_recebimento || "",
+        status: r.status || "AGUARDANDO ENTREGA",
+        anexo: r.anexo_url ? { name: r.anexo_nome || "anexo", url: r.anexo_url } : null
+      };
+    }
+    function mapEntradaToDB(e) {
+      return {
+        id: e.id, empresa: e.empresa, numero_entrada: e.numeroEntrada, numero_nf: e.numeroNF,
+        terceiro: e.terceiro, data_entrada: e.dataEntrada || null,
+        anexo_url: e.anexo?.url || null, anexo_nome: e.anexo?.name || null
+      };
+    }
+    function mapEntradaFromDB(r) {
+      return {
+        id: r.id, empresa: r.empresa, numeroEntrada: r.numero_entrada, numeroNF: r.numero_nf,
+        terceiro: r.terceiro, dataEntrada: r.data_entrada || "",
+        anexo: r.anexo_url ? { name: r.anexo_nome || "anexo", url: r.anexo_url } : null
+      };
+    }
+    function mapSaidaToDB(s) {
+      return {
+        id: s.id, empresa: s.empresa, numero_nf: s.numeroNF, emissao: s.emissao || null,
+        terceiro: s.terceiro, operacao: s.operacao, numero_pedido: s.numeroPedido || "",
+        valor_total_nf: s.valorTotal || 0, valor_mo: s.valorMO || 0, valor_retorno: s.valorRetorno || 0,
+        anexo_url: s.anexo?.url || null, anexo_nome: s.anexo?.name || null
+      };
+    }
+    function mapSaidaFromDB(r) {
+      return {
+        id: r.id, empresa: r.empresa, numeroNF: r.numero_nf, emissao: r.emissao || "",
+        terceiro: r.terceiro, operacao: r.operacao, numeroPedido: r.numero_pedido || "",
+        valorTotal: Number(r.valor_total_nf || 0), valorMO: Number(r.valor_mo || 0), valorRetorno: Number(r.valor_retorno || 0),
+        anexo: r.anexo_url ? { name: r.anexo_nome || "anexo", url: r.anexo_url } : null
+      };
+    }
+
+    async function carregarDados() {
+      const local = localStorage.getItem(STORAGE_KEY);
+      if (local) {
+        try { const p = JSON.parse(local); db = { compras: p.compras || [], entradas: p.entradas || [], saidas: p.saidas || [] }; } catch {}
+      }
+      if (!supabaseAtivo) { atualizarIndicadorSync(); return; }
+      try {
+        const [c, e, s] = await Promise.all([
+          sb.from("compras").select("*").order("created_at", { ascending: false }),
+          sb.from("notas_entrada").select("*").order("created_at", { ascending: false }),
+          sb.from("notas_saida").select("*").order("created_at", { ascending: false })
+        ]);
+        if (!c.error) db.compras = (c.data || []).map(mapCompraFromDB);
+        if (!e.error) db.entradas = (e.data || []).map(mapEntradaFromDB);
+        if (!s.error) db.saidas = (s.data || []).map(mapSaidaFromDB);
+        salvarLocalStorage();
+      } catch {
+        mostrarToast("Falha ao ler Supabase; a usar cache local.", "error");
+      }
+    }
+
+    function handleFileSelect(event, tipo) {
+      const file = event.target.files[0];
+      if (!file) return;
+      tempAnexo[tipo] = { name: file.name, size: file.size, file, url: null };
+      renderizarPreviewAnexo(tipo, tempAnexo[tipo]);
+    }
+
+    function renderizarPreviewAnexo(tipo, anexo) {
+      const box = document.getElementById(`${tipo}AnexoPreview`);
+      if (!anexo) { box.classList.add("hidden"); box.innerHTML = ""; return; }
+      const link = anexo.url ? `<a class="btn btn-sm btn-outline" href="${escaparHTML(anexo.url)}" target="_blank" rel="noopener">Abrir</a>` : "";
+      const rem = modalReadOnly[tipo] ? "" : `<button type="button" class="btn btn-sm btn-danger-outline" onclick="removerAnexoTemp('${tipo}')">Remover</button>`;
+      box.classList.remove("hidden");
+      box.innerHTML = `<span>📎 <strong>${escaparHTML(anexo.name)}</strong></span><span style="display:inline-flex;gap:6px;">${link}${rem}</span>`;
+    }
+
+    function removerAnexoTemp(tipo) { tempAnexo[tipo] = null; document.getElementById(`${tipo}Anexo`).value = ""; renderizarPreviewAnexo(tipo, null); }
+
+    function renderizarCelulaAnexo(item) {
+      if (!item.anexo || !item.anexo.url) return `<span class="no-attach">Sem anexo</span>`;
+      return `<a class="attach-btn" href="${escaparHTML(item.anexo.url)}" target="_blank" rel="noopener">📎 ${escaparHTML(item.anexo.name)}</a>`;
+    }
+
+    function trocarSecao(s) {
+      secaoAtiva = s;
+      document.querySelectorAll(".nav-tab").forEach(b => b.classList.toggle("active", b.dataset.section === s));
+      document.getElementById("section-compras").classList.toggle("hidden", s !== "compras");
+      document.getElementById("section-notas").classList.toggle("hidden", s !== "notas");
+      atualizarTudo();
+    }
+
+    function trocarSubtabNotas(sub) {
+      subtabNotasAtiva = sub;
+      document.querySelectorAll(".subtab").forEach(b => b.classList.toggle("active", b.dataset.subtab === sub));
+      document.getElementById("wrapTableEntrada").classList.toggle("hidden", sub !== "entrada");
+      document.getElementById("wrapTableSaida").classList.toggle("hidden", sub !== "saida");
+      document.getElementById("btnNovaNota").textContent = sub === "entrada" ? "+ Nova Nota de Entrada" : "+ Nova Nota de Saída";
+      renderizarNotas();
+    }
+
+    function abrirModalNotaAtiva() { subtabNotasAtiva === "entrada" ? abrirModalEntrada() : abrirModalSaida(); }
+    function operacaoExigePedido(op) { return op === "VENDA" || op === "INDUSTRIALIZAÇÃO"; }
+
+    function atualizarCampoPedidoSaida() {
+      const op = document.getElementById("saidaOperacao").value;
+      const exige = operacaoExigePedido(op);
+      const isInd = op === "INDUSTRIALIZAÇÃO";
+      document.getElementById("groupSaidaPedido").classList.toggle("hidden", !exige);
+      document.getElementById("saidaNumeroPedido").disabled = modalReadOnly.saida || !exige;
+      document.getElementById("groupSaidaValorMO").classList.toggle("hidden", !isInd);
+      document.getElementById("groupSaidaValorRetorno").classList.toggle("hidden", !isInd);
+      document.getElementById("saidaValorMO").disabled = modalReadOnly.saida || !isInd;
+      document.getElementById("saidaValorRetorno").disabled = modalReadOnly.saida || !isInd;
+    }
+
+    function definirModoModal(tipo, ro) {
+      modalReadOnly[tipo] = ro;
+      const form = document.getElementById(tipo === "compra" ? "formCompra" : tipo === "entrada" ? "formEntrada" : "formSaida");
+      form.querySelectorAll("input:not([type='hidden']), select").forEach(el => { el.disabled = ro; });
+      const btnE = document.getElementById(tipo === "compra" ? "btnEditarCompra" : tipo === "entrada" ? "btnEditarEntrada" : "btnEditarSaida");
+      const btnS = document.getElementById(tipo === "compra" ? "btnSalvarCompra" : tipo === "entrada" ? "btnSalvarEntrada" : "btnSalvarSaida");
+      btnE.classList.toggle("hidden", !ro);
+      btnS.classList.toggle("hidden", ro);
+      renderizarPreviewAnexo(tipo, tempAnexo[tipo]);
+      if (tipo === "saida") atualizarCampoPedidoSaida();
+    }
+
+    function habilitarEdicaoModal(tipo) { definirModoModal(tipo, false); }
+
+    function isCompraAtrasada(item) {
+      if (!item || item.status !== "AGUARDANDO ENTREGA" || !item.prazo) return false;
+      const hoje = new Date().toISOString().split("T")[0];
+      return hoje > item.prazo;
+    }
+
+    function limparPeriodoKPI() { document.getElementById("kpiDataInicio").value = ""; document.getElementById("kpiDataFim").value = ""; atualizarKPIs(); }
+    function dataNoPeriodo(d, i, f) { if (!i && !f) return true; if (!d) return false; if (i && d < i) return false; if (f && d > f) return false; return true; }
+
+    function atualizarKPIs() {
+      const i = document.getElementById("kpiDataInicio").value;
+      const f = document.getElementById("kpiDataFim").value;
+      const cp = db.compras.filter(c => dataNoPeriodo(c.dataOC || c.prazo, i, f));
+      const ep = db.entradas.filter(e => dataNoPeriodo(e.dataEntrada, i, f));
+      const sp = db.saidas.filter(s => dataNoPeriodo(s.emissao, i, f));
+      document.getElementById("kpiTotalPedidos").textContent = cp.length;
+      document.getElementById("kpiAguardando").textContent = cp.filter(c => c.status === "AGUARDANDO ENTREGA").length;
+      document.getElementById("kpiAtrasadosSub").textContent = `${cp.filter(c => isCompraAtrasada(c)).length} atrasado(s)`;
+      document.getElementById("kpiRecebidos").textContent = cp.filter(c => c.status === "RECEBIDO").length;
+      document.getElementById("kpiCancelados").textContent = cp.filter(c => c.status === "CANCELADO").length;
+      document.getElementById("kpiValorTotal").textContent = formatarMoeda(cp.filter(c => c.status !== "CANCELADO").reduce((a, c) => a + (c.valor || 0), 0));
+      document.getElementById("kpiValorFaturado").textContent = formatarMoeda(sp.reduce((a, s) => a + (s.operacao === "VENDA" ? (s.valorTotal || 0) : s.operacao === "INDUSTRIALIZAÇÃO" ? (s.valorMO || 0) : 0), 0));
+      document.getElementById("kpiNotas").textContent = `${ep.length} / ${sp.length}`;
+    }
+
+    function badgeEmpresa(e) { return e === "RDS" ? `<span class="badge badge-rds">RDS</span>` : `<span class="badge badge-endy">ENDY</span>`; }
+    function badgeStatus(s) {
+      if (s === "RECEBIDO") return `<span class="badge badge-recebido">● RECEBIDO</span>`;
+      if (s === "CANCELADO") return `<span class="badge badge-cancelado">● CANCELADO</span>`;
+      return `<span class="badge badge-aguardando">● AGUARDANDO ENTREGA</span>`;
+    }
+
+    function renderizarCompras() {
+      const b = document.getElementById("searchCompras").value.trim().toLowerCase();
+      const fe = document.getElementById("filterEmpresaCompras").value;
+      const fs = document.getElementById("filterStatusCompras").value;
+      const rows = db.compras.filter(x => (fe === "TODAS" || x.empresa === fe) && (fs === "TODOS" || x.status === fs) && (!b || `${x.fornecedor} ${x.numeroOC} ${x.dataOC} ${x.empresa}`.toLowerCase().includes(b)));
+      const tb = document.getElementById("tbodyCompras");
+      if (!rows.length) { tb.innerHTML = `<tr><td colspan="9"><div class="empty-state">Nenhuma ordem de compra encontrada.</div></td></tr>`; return; }
+      tb.innerHTML = rows.map(item => `
+        <tr>
+          <td>${badgeEmpresa(item.empresa)}</td>
+          <td><strong>${escaparHTML(item.fornecedor)}</strong></td>
+          <td class="cell-mono">${escaparHTML(item.numeroOC)}</td>
+          <td>${formatarData(item.dataOC)}</td>
+          <td class="text-right cell-money">${formatarMoeda(item.valor)}</td>
+          <td>${formatarData(item.prazo)}</td>
+          <td><div class="status-stack">${badgeStatus(item.status)}${isCompraAtrasada(item) ? `<span class="badge badge-atrasado">⚠ ATRASADO</span>` : ""}</div></td>
+          <td>${renderizarCelulaAnexo(item)}</td>
+          <td class="text-right"><button class="btn-icon view" onclick="visualizarCompra('${item.id}')">👁</button><button class="btn-icon delete" onclick="excluirRegistro('compras','${item.id}')">🗑</button></td>
+        </tr>`).join("");
+    }
+
+    function renderizarNotas() {
+      const b = document.getElementById("searchNotas").value.trim().toLowerCase();
+      const fe = document.getElementById("filterEmpresaNotas").value;
+      const er = db.entradas.filter(x => (fe === "TODAS" || x.empresa === fe) && (!b || `${x.numeroEntrada} ${x.numeroNF} ${x.terceiro}`.toLowerCase().includes(b)));
+      document.getElementById("tbodyEntradas").innerHTML = er.length ? er.map(item => `
+        <tr><td>${badgeEmpresa(item.empresa)}</td><td class="cell-mono">${escaparHTML(item.numeroEntrada)}</td><td class="cell-mono">${escaparHTML(item.numeroNF)}</td><td><strong>${escaparHTML(item.terceiro)}</strong></td><td>${formatarData(item.dataEntrada)}</td><td>${renderizarCelulaAnexo(item)}</td><td class="text-right"><button class="btn-icon view" onclick="visualizarEntrada('${item.id}')">👁</button><button class="btn-icon delete" onclick="excluirRegistro('entradas','${item.id}')">🗑</button></td></tr>`).join("")
+        : `<tr><td colspan="7"><div class="empty-state">Nenhuma nota de entrada encontrada.</div></td></tr>`;
+      const sr = db.saidas.filter(x => (fe === "TODAS" || x.empresa === fe) && (!b || `${x.numeroNF} ${x.terceiro} ${x.operacao} ${x.numeroPedido}`.toLowerCase().includes(b)));
+      document.getElementById("tbodySaidas").innerHTML = sr.length ? sr.map(item => `
+        <tr><td>${badgeEmpresa(item.empresa)}</td><td class="cell-mono">${escaparHTML(item.numeroNF)}</td><td>${formatarData(item.emissao)}</td><td><strong>${escaparHTML(item.terceiro)}</strong></td><td>${escaparHTML(item.operacao)}</td><td class="cell-mono">${escaparHTML(item.numeroPedido || "—")}</td><td class="text-right cell-money">${formatarMoeda(item.valorTotal)}</td><td>${renderizarCelulaAnexo(item)}</td><td class="text-right"><button class="btn-icon view" onclick="visualizarSaida('${item.id}')">👁</button><button class="btn-icon delete" onclick="excluirRegistro('saidas','${item.id}')">🗑</button></td></tr>`).join("")
+        : `<tr><td colspan="9"><div class="empty-state">Nenhuma nota de saída encontrada.</div></td></tr>`;
+    }
+
+    function abrirModalCompra() { document.getElementById("formCompra").reset(); document.getElementById("compraId").value = ""; const h = new Date().toISOString().split("T")[0]; document.getElementById("compraDataOC").value = h; document.getElementById("compraPrazo").value = h; tempAnexo.compra = null; definirModoModal("compra", false); abrirModal("modalCompra"); }
+    function visualizarCompra(id) { const x = db.compras.find(i => i.id === id); if (!x) return; document.getElementById("compraId").value = x.id; document.getElementById("compraEmpresa").value = x.empresa; document.getElementById("compraStatus").value = x.status; document.getElementById("compraFornecedor").value = x.fornecedor; document.getElementById("compraNumeroOC").value = x.numeroOC; document.getElementById("compraDataOC").value = x.dataOC; document.getElementById("compraValor").value = x.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2 }); document.getElementById("compraPrazo").value = x.prazo; tempAnexo.compra = x.anexo ? { ...x.anexo } : null; definirModoModal("compra", true); abrirModal("modalCompra"); }
+
+    async function salvarCompra(e) {
+      e.preventDefault();
+      const id = document.getElementById("compraId").value || gerarId("c");
+      const anexo = supabaseAtivo ? await enviarAnexoSupabase("compras", tempAnexo.compra) : tempAnexo.compra;
+      const reg = { id, empresa: compraEmpresa.value, status: compraStatus.value, fornecedor: compraFornecedor.value.trim(), numeroOC: compraNumeroOC.value.trim(), dataOC: compraDataOC.value, valor: parseMoeda(compraValor.value), prazo: compraPrazo.value, anexo };
+      if (supabaseAtivo) { const { error } = await sb.from("compras").upsert(mapCompraToDB(reg)); if (error) { mostrarToast(error.message, "error"); return; } }
+      const idx = db.compras.findIndex(i => i.id === id); if (idx >= 0) db.compras[idx] = reg; else db.compras.unshift(reg);
+      salvarLocalStorage(); fecharModal("modalCompra"); atualizarTudo(); mostrarToast("Ordem de compra salva!");
+    }
+
+    function abrirModalEntrada() { document.getElementById("formEntrada").reset(); document.getElementById("entradaId").value = ""; document.getElementById("entradaData").value = new Date().toISOString().split("T")[0]; tempAnexo.entrada = null; definirModoModal("entrada", false); abrirModal("modalEntrada"); }
+    function visualizarEntrada(id) { const x = db.entradas.find(i => i.id === id); if (!x) return; document.getElementById("entradaId").value = x.id; document.getElementById("entradaEmpresa").value = x.empresa; document.getElementById("entradaData").value = x.dataEntrada; document.getElementById("entradaNumero").value = x.numeroEntrada; document.getElementById("entradaNF").value = x.numeroNF; document.getElementById("entradaTerceiro").value = x.terceiro; tempAnexo.entrada = x.anexo ? { ...x.anexo } : null; definirModoModal("entrada", true); abrirModal("modalEntrada"); }
+
+    async function salvarEntrada(e) {
+      e.preventDefault();
+      const id = document.getElementById("entradaId").value || gerarId("e");
+      const anexo = supabaseAtivo ? await enviarAnexoSupabase("notas_entrada", tempAnexo.entrada) : tempAnexo.entrada;
+      const reg = { id, empresa: entradaEmpresa.value, dataEntrada: entradaData.value, numeroEntrada: entradaNumero.value.trim(), numeroNF: entradaNF.value.trim(), terceiro: entradaTerceiro.value.trim(), anexo };
+      if (supabaseAtivo) { const { error } = await sb.from("notas_entrada").upsert(mapEntradaToDB(reg)); if (error) { mostrarToast(error.message, "error"); return; } }
+      const idx = db.entradas.findIndex(i => i.id === id); if (idx >= 0) db.entradas[idx] = reg; else db.entradas.unshift(reg);
+      salvarLocalStorage(); fecharModal("modalEntrada"); atualizarTudo(); mostrarToast("Nota de entrada salva!");
+    }
+
+    function abrirModalSaida() { document.getElementById("formSaida").reset(); document.getElementById("saidaId").value = ""; document.getElementById("saidaEmissao").value = new Date().toISOString().split("T")[0]; tempAnexo.saida = null; definirModoModal("saida", false); abrirModal("modalSaida"); }
+    function visualizarSaida(id) { const x = db.saidas.find(i => i.id === id); if (!x) return; document.getElementById("saidaId").value = x.id; document.getElementById("saidaEmpresa").value = x.empresa; document.getElementById("saidaEmissao").value = x.emissao; document.getElementById("saidaNF").value = x.numeroNF; document.getElementById("saidaOperacao").value = x.operacao; document.getElementById("saidaNumeroPedido").value = x.numeroPedido || ""; document.getElementById("saidaValorTotal").value = (x.valorTotal || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 }); document.getElementById("saidaValorMO").value = (x.valorMO || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 }); document.getElementById("saidaValorRetorno").value = (x.valorRetorno || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 }); document.getElementById("saidaTerceiro").value = x.terceiro; tempAnexo.saida = x.anexo ? { ...x.anexo } : null; definirModoModal("saida", true); abrirModal("modalSaida"); }
+
+    async function salvarSaida(e) {
+      e.preventDefault();
+      const id = document.getElementById("saidaId").value || gerarId("s");
+      const anexo = supabaseAtivo ? await enviarAnexoSupabase("notas_saida", tempAnexo.saida) : tempAnexo.saida;
+      const op = saidaOperacao.value;
+      const reg = { id, empresa: saidaEmpresa.value, emissao: saidaEmissao.value, numeroNF: saidaNF.value.trim(), operacao: op, numeroPedido: operacaoExigePedido(op) ? saidaNumeroPedido.value.trim() : "", valorTotal: parseMoeda(saidaValorTotal.value), valorMO: op === "INDUSTRIALIZAÇÃO" ? parseMoeda(saidaValorMO.value) : 0, valorRetorno: op === "INDUSTRIALIZAÇÃO" ? parseMoeda(saidaValorRetorno.value) : 0, terceiro: saidaTerceiro.value.trim(), anexo };
+      if (supabaseAtivo) { const { error } = await sb.from("notas_saida").upsert(mapSaidaToDB(reg)); if (error) { mostrarToast(error.message, "error"); return; } }
+      const idx = db.saidas.findIndex(i => i.id === id); if (idx >= 0) db.saidas[idx] = reg; else db.saidas.unshift(reg);
+      salvarLocalStorage(); fecharModal("modalSaida"); atualizarTudo(); mostrarToast("Nota de saída salva!");
+    }
+
+    async function excluirRegistro(grupo, id) {
+      if (!confirm("Deseja realmente excluir este registo?")) return;
+      const tabela = grupo === "compras" ? "compras" : grupo === "entradas" ? "notas_entrada" : "notas_saida";
+      if (supabaseAtivo) { const { error } = await sb.from(tabela).delete().eq("id", id); if (error) { mostrarToast(error.message, "error"); return; } }
+      db[grupo] = db[grupo].filter(i => i.id !== id);
+      salvarLocalStorage(); atualizarTudo(); mostrarToast("Registo excluído.");
+    }
+
+    function exportarJSON() { const b = new Blob([JSON.stringify({ sistema: "RDS & ENDY", dados: db }, null, 2)], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "backup_rds_endy.json"; a.click(); }
+    function importarJSON(ev) { const f = ev.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { const p = JSON.parse(r.result); const d = p.dados || p; db = { compras: d.compras || [], entradas: d.entradas || [], saidas: d.saidas || [] }; salvarLocalStorage(); atualizarTudo(); }; r.readAsText(f); }
+    function exportarCSV() { const sep = ";"; const linhas = secaoAtiva === "compras" ? [["Empresa","Fornecedor","OC","Valor"].join(sep), ...db.compras.map(c => [c.empresa,c.fornecedor,c.numeroOC,c.valor].join(sep))] : [["Empresa","NF","Terceiro"].join(sep), ...(subtabNotasAtiva === "entrada" ? db.entradas : db.saidas).map(n => [n.empresa,n.numeroNF,n.terceiro].join(sep))]; const b = new Blob(["\uFEFF" + linhas.join("\r\n")], { type: "text/csv;charset=utf-8;" }); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "exportacao_rds_endy.csv"; a.click(); }
+    function limparTodosOsDados() { if (!confirm("Apagar cache local deste navegador?")) return; localStorage.removeItem(STORAGE_KEY); db = { compras: [], entradas: [], saidas: [] }; atualizarTudo(); }
+    function atualizarTudo() { atualizarKPIs(); renderizarCompras(); renderizarNotas(); }
+
+    (async () => { await carregarDados(); atualizarTudo(); })();
+  </script>
+</body>
+</html>
